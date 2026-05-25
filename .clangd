@@ -1,0 +1,21 @@
+CompileFlags:
+  CompilationDatabase: build
+
+Index:
+  Background: Build
+  StandardLibrary: Yes
+
+Diagnostics:
+  UnusedIncludes: None
+  MissingIncludes: None
+  ClangTidy:
+    Remove: ['*']
+
+InlayHints:
+  Enabled: No
+
+Completion:
+  AllScopes: No
+
+Hover:
+  ShowAKA: No
