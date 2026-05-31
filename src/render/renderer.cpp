@@ -25,10 +25,38 @@
 
 namespace vkt {
 
+// Gameplay / feel tunables. Centralized here so a forked project can tweak
+// camera speed, FOV, etc. without hunting through draw / input code. Use
+// `constexpr float kFoo = ...;` style — keeps them inlinable and grep-able.
+// (Vulkan struct sizes / hardware limits do NOT belong here — those stay near
+// their use site so the spec context travels with them.)
+namespace tunables {
+
+// Free-look camera (apply_keyboard / apply_mouse_motion).
+constexpr float kMoveSpeed = 3.0f;             // world units / second
+constexpr float kMouseSensitivity = 0.002f;    // radians per pixel of mouse delta
+constexpr float kMaxPitchDegrees = 89.0f;      // clamp to avoid gimbal flip at the poles
+
+// Projection (update_uniform_buffer).
+constexpr float kFovDegrees = 45.0f;
+constexpr float kNearPlane = 0.1f;
+constexpr float kFarPlane = 10.0f;
+
+// Demo cube spin rate (update_uniform_buffer). Pure visual — drop when the
+// template starts driving real transforms from gameplay code.
+constexpr float kCubeSpinDegreesPerSecond = 90.0f;
+
+} // namespace tunables
+
 namespace {
 
 constexpr const char *kValidationLayer = "VK_LAYER_KHRONOS_validation";
 
+// Per-vertex CPU-side layout. Mirrors the `layout(location = N)` inputs in
+// triangle.vert — keep the field order and the attribute_descriptions() table
+// in sync with the shader, or the GPU will read garbage. Lives in the anon
+// namespace because no caller outside renderer.cpp touches vertex data yet;
+// promote to the `vkt` namespace once meshes are loaded at runtime.
 struct Vertex {
   glm::vec3 pos;
   glm::vec3 color;
@@ -1302,10 +1330,13 @@ void Renderer::update_uniform_buffer(uint32_t current_frame) {
   float aspect = static_cast<float>(swapchain_extent_.width) /
                  static_cast<float>(swapchain_extent_.height);
   UniformBufferObject ubo{
-      .model = glm::rotate(glm::mat4(1.0f), time * glm::radians(90.0f),
-                           glm::vec3(0.0f, 0.0f, 1.0f)),
+      .model = glm::rotate(
+          glm::mat4(1.0f),
+          time * glm::radians(tunables::kCubeSpinDegreesPerSecond),
+          glm::vec3(0.0f, 0.0f, 1.0f)),
       .view = camera_.view(),
-      .proj = glm::perspective(glm::radians(45.0f), aspect, 0.1f, 10.0f),
+      .proj = glm::perspective(glm::radians(tunables::kFovDegrees), aspect,
+                               tunables::kNearPlane, tunables::kFarPlane),
   };
   ubo.proj[1][1] *= -1;
   std::memcpy(uniform_buffers_mapped_[current_frame], &ubo, sizeof(ubo));
@@ -1647,29 +1678,22 @@ glm::vec3 Renderer::Camera::right() const {
   return glm::vec3(std::sin(yaw), -std::cos(yaw), 0.0f);
 }
 
-// codex / gpt
-// glm::vec3 Renderer::Camera::right() const {
-//   return glm::normalize(glm::cross(forward(), glm::vec3(0.0f, 0.0f, 1.0f)));
-// }
-
 glm::mat4 Renderer::Camera::view() const {
   return glm::lookAt(position, position + forward(),
                      glm::vec3(0.0f, 0.0f, 1.0f));
 }
 
 void Renderer::apply_mouse_motion(float dx, float dy) {
-  const float sens = 0.002f;
-  camera_.yaw -= dx * sens;
-  camera_.pitch -= dy * sens;
-  const float kMaxPitch = glm::radians(89.0f);
-  if (camera_.pitch > kMaxPitch)
-    camera_.pitch = kMaxPitch;
-  if (camera_.pitch < -kMaxPitch)
-    camera_.pitch = -kMaxPitch;
+  camera_.yaw -= dx * tunables::kMouseSensitivity;
+  camera_.pitch -= dy * tunables::kMouseSensitivity;
+  const float max_pitch = glm::radians(tunables::kMaxPitchDegrees);
+  if (camera_.pitch > max_pitch)
+    camera_.pitch = max_pitch;
+  if (camera_.pitch < -max_pitch)
+    camera_.pitch = -max_pitch;
 }
 
 void Renderer::apply_keyboard(const uint8_t *keys, float dt) {
-  const float kMoveSpeed = 3.0f;
   glm::vec3 delta(0.0f);
   if (keys[SDL_SCANCODE_W])
     delta += camera_.forward();
@@ -1684,7 +1708,7 @@ void Renderer::apply_keyboard(const uint8_t *keys, float dt) {
   if (keys[SDL_SCANCODE_Q])
     delta -= glm::vec3(0.0f, 0.0f, 1.0f);
   if (glm::length(delta) > 0.0f) {
-    camera_.position += glm::normalize(delta) * kMoveSpeed * dt;
+    camera_.position += glm::normalize(delta) * tunables::kMoveSpeed * dt;
   }
 }
 

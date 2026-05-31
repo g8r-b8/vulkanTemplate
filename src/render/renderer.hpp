@@ -72,10 +72,14 @@ private:
   void create_sync_objects();
   void create_render_finished_semaphores();
 
+  // Z-up, yaw-around-Z, pitch-around-right free-look camera. Defaults aim
+  // it at the origin from (2,2,2) — the canonical Vulkan-tutorial starting
+  // pose. Tuning knobs (move speed, sensitivity, pitch clamp) live in
+  // `tunables` at the top of renderer.cpp.
   struct Camera {
     glm::vec3 position{2.0f, 2.0f, 2.0f};
-    float yaw = -2.356f;   // -3n/4
-    float pitch = -0.615f; // asin(-1/sqrt(3))
+    float yaw = -2.356f;   // -3pi/4 — pointing toward -X, -Y in the XY plane
+    float pitch = -0.615f; // asin(-1/sqrt(3)) — looking down at the origin
     glm::vec3 forward() const;
     glm::vec3 right() const;
     glm::mat4 view() const;
